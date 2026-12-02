@@ -38,6 +38,16 @@ output "release_pipeline_id" {
   value       = oci_devops_build_pipeline.release.id
 }
 
+output "release_dynamic_group_domain" {
+  description = "IAM domain containing the release DevOps dynamic group. Default is used when the selected release domain is in another compartment."
+  value       = var.create_platform_policies ? (local.release_group_in_selected_domain ? data.oci_identity_domain.release[0].display_name : "Default") : null
+}
+
+output "release_dynamic_group_name" {
+  description = "Name of the release DevOps dynamic group, when platform IAM policies are enabled."
+  value       = var.create_platform_policies ? local.release_group_name : null
+}
+
 output "release_notification_topic_id" {
   description = "OCI Notifications topic for release pipeline events. Add email subscriptions in the OCI Console if desired."
   value       = oci_ons_notification_topic.release.id

@@ -1,5 +1,7 @@
 # Private App Gateway Image Release Platform
 
+This platform is bundled with the App Gateway deployment project and supports both Normal and HA deployments. When the selected release IAM domain and DevOps project are in the same compartment, the release dynamic group is created in that domain. Otherwise, it is created in the Default domain so it can match the DevOps pipeline. The generated policy subject explicitly names the chosen domain.
+
 Deploy this Resource Manager stack once in the tenancy. It creates the shared release foundation used by all later App Gateway deployments:
 
 - Private OCIR repository for versioned App Gateway images.

@@ -15,6 +15,7 @@ variableGroups:
   - title: Release Source IAM Domain
     variables:
       - ${release_identity_domain_url}
+      - ${release_identity_domain_ocid}
       - ${release_client_id}
       - ${release_client_secret}
 
@@ -62,6 +63,12 @@ variables:
     type: string
     required: true
     description: IAM domain used by the internal release pipeline to retrieve the App Gateway package.
+
+  release_identity_domain_ocid:
+    title: Release IAM Domain OCID
+    type: string
+    required: true
+    description: OCID of the same IAM domain. Its compartment determines where the release dynamic group can be created.
 
   release_client_id:
     title: Release IAM Client ID
