@@ -2,11 +2,33 @@ data "oci_objectstorage_namespace" "tenancy" {
   compartment_id = var.compartment_ocid
 }
 
+data "oci_identity_domain" "release" {
+  count     = var.create_platform_policies && var.release_identity_domain_ocid != "" ? 1 : 0
+  domain_id = var.release_identity_domain_ocid
+}
+
+locals {
+  release_group_in_selected_domain = var.create_platform_policies && var.release_identity_domain_ocid != "" ? data.oci_identity_domain.release[0].compartment_id == var.compartment_ocid : false
+  release_group_name               = local.release_group_in_selected_domain ? "${local.resource_prefix}-release-domain-devops" : "${local.resource_prefix}-devops"
+  release_group_subject            = local.release_group_in_selected_domain ? "'${data.oci_identity_domain.release[0].display_name}'/'${local.release_group_name}'" : "'Default'/'${local.release_group_name}'"
+}
+
 resource "terraform_data" "input_validation" {
   lifecycle {
     precondition {
       condition     = local.create_vault || (var.existing_vault_id != "" && var.existing_vault_key_id != "")
       error_message = "Use existing Vault requires selecting both an existing Vault and its encryption key."
+    }
+    precondition {
+      condition     = !var.create_platform_policies || var.release_identity_domain_ocid != ""
+      error_message = "Provide release_identity_domain_ocid when platform policies are enabled."
+    }
+    precondition {
+      condition = !var.create_platform_policies || (
+        lower(regex("^https://([^/:]+)", var.release_identity_domain_url)[0]) ==
+        lower(regex("^https://([^/:]+)", data.oci_identity_domain.release[0].url)[0])
+      )
+      error_message = "The release IAM domain OCID and URL must identify the same domain."
     }
   }
 }
@@ -230,13 +252,25 @@ resource "oci_vault_secret" "release_pipeline_id" {
   }
 }
 
+resource "oci_identity_domains_dynamic_resource_group" "devops_selected_domain" {
+  count = local.release_group_in_selected_domain ? 1 : 0
+
+  display_name  = local.release_group_name
+  idcs_endpoint = data.oci_identity_domain.release[0].url
+  schemas       = ["urn:ietf:params:scim:schemas:oracle:idcs:DynamicResourceGroup"]
+  description   = "OCI DevOps build pipeline for the App Gateway release platform."
+  matching_rule = "ALL {resource.type = 'devopsbuildpipeline', resource.compartment.id = '${var.compartment_ocid}'}"
+  depends_on    = [terraform_data.input_validation]
+}
+
 resource "oci_identity_dynamic_group" "devops" {
-  count = var.create_platform_policies ? 1 : 0
+  count = var.create_platform_policies && !local.release_group_in_selected_domain ? 1 : 0
 
   compartment_id = var.tenancy_ocid
-  name           = "${local.resource_prefix}-devops"
-  description    = "OCI DevOps resources for the App Gateway release platform."
-  matching_rule  = "ANY {resource.type = 'devopsbuildpipeline', resource.type = 'devopsrepository'}"
+  name           = local.release_group_name
+  description    = "OCI DevOps build pipeline for the App Gateway release platform when the release IAM domain is in another compartment."
+  matching_rule  = "ALL {resource.type = 'devopsbuildpipeline', resource.compartment.id = '${var.compartment_ocid}'}"
+  depends_on     = [terraform_data.input_validation]
 }
 
 resource "oci_identity_policy" "devops" {
@@ -247,8 +281,10 @@ resource "oci_identity_policy" "devops" {
   description    = "Least-privilege access for the App Gateway DevOps release pipeline."
 
   statements = [
-    "Allow dynamic-group ${oci_identity_dynamic_group.devops[0].name} to read secret-bundles in compartment id ${var.compartment_ocid}",
-    "Allow dynamic-group ${oci_identity_dynamic_group.devops[0].name} to manage repos in compartment id ${var.compartment_ocid}",
-    "Allow dynamic-group ${oci_identity_dynamic_group.devops[0].name} to manage devops-family in compartment id ${var.compartment_ocid}",
+    "Allow dynamic-group ${local.release_group_subject} to read secret-bundles in compartment id ${var.compartment_ocid}",
+    "Allow dynamic-group ${local.release_group_subject} to manage repos in compartment id ${var.compartment_ocid}",
+    "Allow dynamic-group ${local.release_group_subject} to manage devops-family in compartment id ${var.compartment_ocid}",
   ]
+
+  depends_on = [oci_identity_domains_dynamic_resource_group.devops_selected_domain, oci_identity_dynamic_group.devops]
 }

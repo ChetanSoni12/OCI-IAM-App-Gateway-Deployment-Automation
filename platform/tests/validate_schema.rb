@@ -30,6 +30,7 @@ required_variables = %w[
   compartment_ocid
   tenancy_ocid
   release_identity_domain_url
+  release_identity_domain_ocid
   release_client_id
   release_client_secret
   ocir_pull_username

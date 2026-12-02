@@ -34,6 +34,12 @@ variable "release_identity_domain_url" {
   }
 }
 
+variable "release_identity_domain_ocid" {
+  description = "OCID of the release IAM domain. Used to locate its compartment and create the DevOps dynamic group in that domain when possible."
+  type        = string
+  default     = ""
+}
+
 variable "release_client_id" {
   description = "Client ID for the dedicated release IAM application."
   type        = string
