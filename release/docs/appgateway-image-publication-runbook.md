@@ -97,6 +97,55 @@ The command creates:
 platform/dist/oci-iam-appgateway-release-platform.zip
 ```
 
+## Release IAM Identity Domain Requirements
+
+The release pipeline downloads the App Gateway Docker and wallet-tool packages
+from the selected IAM Identity Domain. It does not create an Enterprise
+Application or App Gateway in that domain.
+
+### Create a release confidential application
+
+In the **release** Identity Domain:
+
+1. Open **Identity & Security**, **Domains**, select the domain, and open
+   **Integrated applications**.
+2. Select **Add application**, then **Confidential Application**.
+3. Give it a recognizable name, such as `App Gateway Image Release Pipeline`.
+4. Select **Configure this application as a client now** and enable only the
+   **Client Credentials** grant type.
+5. Under **Grant the client access to Identity Cloud Service Admin APIs**, add
+   the **Identity Domain Administrator** application role.
+6. Finish and **activate** the application. Record its **Client ID** and
+   **Client Secret** securely.
+
+Oracle's [identity-domain REST API guide](https://docs.oracle.com/en-us/iaas/Content/Identity/api-getstarted/OATOAuthClientWebApp.htm)
+shows the confidential-application workflow and required grant. This is a
+release credential, not an App Gateway runtime credential. The release
+application does not need redirect URLs, browser grant types, protected
+application resources, or the Cloud Gate role.
+
+The pipeline requests a token using `client_credentials` with scope
+`urn:opc:idm:__myscopes__`, then queries package metadata and downloads the
+Docker and wallet-tool packages. Before creating the Resource Manager stack,
+confirm that these requests succeed for the selected release domain.
+
+Record the **release Identity Domain base URL and OCID** along with the
+confidential application's Client ID and Client Secret. Use the base URL
+without an API path, for example
+`https://idcs-example.identity.oraclecloud.com`. The Resource Manager stack
+stores the client credentials as Vault secrets; the DevOps build reads them as
+Vault variables. They are not committed to source control or embedded in the
+published image.
+
+The build runner must reach the release-domain URL over HTTPS. TLS certificate
+verification remains enabled during metadata retrieval and download.
+
+Keep the release credential separate from the target-domain administrator
+credential, customer Enterprise Application credential, App Gateway wallet,
+and OCIR auth token. The target-domain administrator credential is used later
+to create deployment-specific IAM objects; the running gateway uses its own
+wallet, not the release confidential application.
+
 ## 2. Create the Release Platform
 
 1. In OCI Console, open **Developer Services**, **Resource Manager**, then
